@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Velocidad óptima</title>
+<meta name="claude:search" content="Calculadora en español de la velocidad y la marcha con mejor relación entre gasto de combustible y tiempo de viaje. Se elige marca, modelo y motor o se indican los datos del coche y del trayecto y muestra la velocidad en una señal azul, una gráfica de consumo por marcha y una comparación de coste y tiempo. También: calculadora de consumo, ahorro de gasolina.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="ancho">
+    <h1>¿A qué velocidad te sale mejor el viaje?</h1>
+    <p>La velocidad y la marcha que mejor equilibran lo que gastas y lo que tardas.</p>
+  </div>
+</header>
+
+<main>
+  <section class="cabina">
+    <div class="ancho dos">
+      <form id="datos" novalidate>
+        <fieldset>
+          <legend>Coche</legend>
+          <div class="combo">
+            <label for="marca-txt">Marca</label>
+            <input id="marca-txt" type="text" role="combobox" aria-expanded="false" aria-controls="marca-lista" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Escribe para buscar">
+            <ul id="marca-lista" role="listbox" aria-label="Marca" hidden></ul>
+            <select id="marca" hidden><option value="">Mi coche no está</option></select>
+          </div>
+          <div class="combo">
+            <label for="modelo-txt">Modelo</label>
+            <input id="modelo-txt" type="text" role="combobox" aria-expanded="false" aria-controls="modelo-lista" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Escribe para buscar">
+            <ul id="modelo-lista" role="listbox" aria-label="Modelo" hidden></ul>
+            <select id="modelo" hidden></select>
+          </div>
+          <label class="todo">Generación<select id="generacion"></select></label>
+          <label class="todo">Motor<select id="motor"></select></label>
+        </fieldset>
+        <p id="aviso" class="nota" role="status"></p>
+        <fieldset id="ficha" hidden>
+          <label hidden>Combustible<select id="combustible"></select></label>
+          <label hidden>Cilindrada (cc)<input id="cc" type="number" inputmode="numeric" min="600" max="8500"></label>
+          <label hidden>Potencia (CV)<input id="cv" type="number" inputmode="numeric" min="40" max="1000"></label>
+          <label hidden>Marchas<select id="marchas"><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option value="0">Variador (CVT)</option></select></label>
+          <label hidden>Tipo de coche<select id="carroceria"></select></label>
+        </fieldset>
+        <fieldset>
+          <legend>Viaje</legend>
+          <div class="modo todo" role="radiogroup" aria-label="Tipo de viaje">
+            <label><input type="radio" name="modo" id="modo-ruta" value="ruta"><span>Ruta entre dos puntos</span></label>
+            <label><input type="radio" name="modo" id="modo-km" value="km" checked><span>Solo distancia</span></label>
+          </div>
+          <label class="solo-ruta todo" hidden>Origen<input id="origen" type="text" autocomplete="off" maxlength="200" placeholder="Ciudad, calle o lugar"></label>
+          <label class="solo-ruta todo" hidden>Destino<input id="destino" type="text" autocomplete="off" maxlength="200" placeholder="Ciudad, calle o lugar"></label>
+          <button type="button" id="trazar" class="solo-ruta todo" hidden>Calcular ruta</button>
+          <label class="solo-km">Distancia (km)<input id="km" type="number" inputmode="decimal" min="1" max="5000"></label>
+          <label class="solo-km">Límite de la vía<select id="limite"><option value="120">120 km/h</option><option value="100">100 km/h</option><option value="90">90 km/h</option><option value="80">80 km/h</option><option value="70">70 km/h</option><option value="50">50 km/h</option></select></label>
+          <label>Precio (€/l)<input id="precio" type="number" inputmode="decimal" step="0.001" min="0.3" max="5"></label>
+        </fieldset>
+        <p id="estado-ruta" class="nota solo-ruta" role="status" hidden></p>
+        <details>
+          <summary>Afinar con datos de tu cuadro</summary>
+          <fieldset>
+            <label>rpm a 120 en la marcha más larga<input id="rpm120" type="number" inputmode="numeric" min="1300" max="5000" placeholder="Opcional"></label>
+            <label>Consumo a 120 constantes (l/100 km)<input id="real120" type="number" inputmode="decimal" step="0.1" min="2" max="30" placeholder="Opcional"></label>
+          </fieldset>
+        </details>
+      </form>
+
+      <div id="resultado" aria-live="polite">
+        <div class="senal"><b id="vel">–</b><span>km/h</span></div>
+        <div>
+          <p class="marcha" id="marcha"></p>
+          <dl>
+            <div><dt>Consumo</dt><dd id="r-l"></dd></div>
+            <div><dt>Coste</dt><dd id="r-e"></dd></div>
+            <div><dt>Tiempo</dt><dd id="r-t"></dd></div>
+          </dl>
+          <p id="frase"></p>
+        </div>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <div id="zona-mapa" class="solo-ruta" hidden>
+        <div id="mapa" aria-label="Mapa de la ruta. También puedes escribir el origen y el destino."></div>
+        <p class="nota">También puedes marcar el origen y el destino pulsando en el mapa. Lo que busques se envía a los servidores de OpenStreetMap.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="detalle">
+    <section class="ancho solo-ruta" id="b-tramos" hidden>
+      <h2>Tu ruta, tramo a tramo</h2>
+      <p id="nota-tramos"></p>
+      <table class="tramos"><thead><tr><th>Vía</th><th>km</th><th>Velocidad</th><th>Marcha</th><th>Tiempo</th><th>Coste</th></tr></thead><tbody id="t-tra"></tbody></table>
+    </section>
+    <section class="ancho">
+      <h2>Consumo según velocidad y marcha</h2>
+      <p id="nota-graf"></p>
+      <div id="grafica"><svg role="img" aria-label="Consumo en litros cada 100 km según la velocidad, por marcha. Los valores están en las tablas siguientes."></svg><div id="globo" hidden></div></div>
+    </section>
+
+    <section class="ancho tablas">
+      <div class="solo-km">
+        <h2>Si vas a otra velocidad</h2>
+        <table><thead><tr><th>km/h</th><th>Tiempo</th><th>Coste</th><th>Frente al óptimo</th></tr></thead><tbody id="t-vel"></tbody></table>
+      </div>
+      <div id="b-mar">
+        <h2>Lo mejor de cada marcha</h2>
+        <table><thead><tr><th>Marcha</th><th>km/h</th><th>rpm</th><th>l/100 km</th></tr></thead><tbody id="t-mar"></tbody></table>
+      </div>
+    </section>
+  </div>
+
+  <section class="metodo">
+    <div class="ancho">
+      <h2>Cómo se calcula</h2>
+      <p>La velocidad óptima es la que hace mínimo el producto de <strong>dinero × tiempo</strong>. Si vas más rápido, cada 1 % de tiempo que ganas cuesta más de un 1 % de dinero. Si vas más lento, pasa lo contrario.</p>
+      <p>Para cada velocidad y marcha se suman la resistencia del aire, la rodadura y las pérdidas internas del motor a esas revoluciones. Se descartan las combinaciones en las que el motor iría ahogado o pasado de vueltas.</p>
+      <p>Es una estimación: los desarrollos del cambio son valores típicos. El peso y la aerodinámica son los del modelo que elijas cuando constan, y si no, valores típicos. Supone velocidad constante, terreno llano y sin viento. En una ruta se usan los límites de OpenStreetMap donde constan y, si no, los habituales de cada tipo de vía. En ciudad se usa una velocidad media estimada. No cuenta el tráfico, los semáforos ni los acelerones. En híbridos y cambios con variador es menos precisa.</p>
+      <p>Precios iniciales: media en España del 17 de diciembre de 2026 (gasolina 95 y gasóleo A). Cámbialos por los de tu gasolinera. Respeta siempre los límites y las condiciones de la vía.</p>
+      <p>Datos de los coches: adaptación de <a href="https://github.com/gor3a/vehicle-makes-models">vehicle-makes-models</a>, con autoevolution.com como fuente, bajo licencia <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Se han filtrado, simplificado y completado con estimaciones; pueden contener errores.</p>
+      <p>Mapa, lugares, rutas y límites: © <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>, con Nominatim y el servidor Valhalla de <a href="https://www.fossgis.de/">FOSSGIS</a>. ¿Hay un error en el mapa? <a href="https://www.openstreetmap.org/fixthemap">Avisa aquí</a>.</p>
+    </div>
+  </section>
+</main>
+<script src="model.js"></script>
+<script src="ruta.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
