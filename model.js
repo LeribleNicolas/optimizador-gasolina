@@ -115,8 +115,8 @@
   }
 
   // Ruta con varios límites. tramos: [{nombre, km, partes: [{km, limite}]}]
-  // El óptimo es el mínimo de (dinero total × tiempo total). Para llegar a él, todos los tramos deben valorar
-  // igual cada hora: se prueba un abanico de valores de la hora (€/h) y se queda el que da menor producto.
+  // El óptimo se busca en cada vía por separado, con su límite: así una autovía da la misma velocidad
+  // que en el cálculo simple, y los minutos perdidos en ciudad no frenan el resto del viaje.
   function calcularRuta(coche, tramos, precio) {
     const factor = ajuste(coche), limites = [...new Set(tramos.flatMap(t => t.partes.map(p => p.limite)))];
     const puntos = [];
@@ -131,28 +131,23 @@
       const c = puntos.filter(p => p.kmh <= l);
       return [l, c.length ? c : [puntos[0]]];
     }));
-    const elegir = hora => new Map(limites.map(l => [l, candidatos.get(l).reduce((a, b) => b.euros + hora * b.horas < a.euros + hora * a.horas ? b : a)]));
+    const plan = new Map(limites.map(l => [l, candidatos.get(l).reduce((a, b) => b.euros * b.horas < a.euros * a.horas ? b : a)]));
     const alLimite = new Map(limites.map(l => [l, candidatos.get(l).at(-1)]));
-    const sumar = (plan, partes) => partes.reduce((s, p) => {
-      const q = plan.get(p.limite);
+    const sumar = (ritmo, partes) => partes.reduce((s, p) => {
+      const q = ritmo.get(p.limite);
       return { km: s.km + p.km, euros: s.euros + p.km * q.euros, horas: s.horas + p.km * q.horas };
     }, { km: 0, euros: 0, horas: 0 });
     const todo = [...kmPorLimite].map(([limite, km]) => ({ limite, km }));
-    let mejor = null;
-    for (let i = 0; i <= 300; i++) {
-      const plan = elegir(i === 0 ? 0 : 0.05 * Math.pow(1.035, i)), s = sumar(plan, todo);
-      if (!mejor || s.euros * s.horas < mejor.total.euros * mejor.total.horas) mejor = { plan, total: s };
-    }
     const cerrar = s => ({ ...s, l100: s.euros / precio / s.km * 100 });
     // Velocidad a la que se hace la mayor parte de los kilómetros
     const kmPorVel = new Map();
-    for (const { limite, km } of todo) { const p = mejor.plan.get(limite); kmPorVel.set(p, (kmPorVel.get(p) || 0) + km); }
+    for (const { limite, km } of todo) { const p = plan.get(limite); kmPorVel.set(p, (kmPorVel.get(p) || 0) + km); }
     const [principal, kmPrincipal] = [...kmPorVel].reduce((a, b) => b[1] > a[1] ? b : a);
     return {
-      total: cerrar(mejor.total), alLimite: cerrar(sumar(alLimite, todo)), principal, kmPrincipal,
+      total: cerrar(sumar(plan, todo)), alLimite: cerrar(sumar(alLimite, todo)), principal, kmPrincipal,
       tramos: tramos.map(t => {
-        const larga = t.partes.reduce((a, b) => b.km > a.km ? b : a), vs = t.partes.filter(p => p.km >= t.km * 0.1).map(p => mejor.plan.get(p.limite).kmh);
-        return { nombre: t.nombre, ...cerrar(sumar(mejor.plan, t.partes)), kmh: mejor.plan.get(larga.limite).kmh, marcha: mejor.plan.get(larga.limite).marcha, min: Math.min(...vs), max: Math.max(...vs), limite: larga.limite };
+        const larga = t.partes.reduce((a, b) => b.km > a.km ? b : a), vs = t.partes.filter(p => p.km >= t.km * 0.1).map(p => plan.get(p.limite).kmh);
+        return { nombre: t.nombre, ...cerrar(sumar(plan, t.partes)), kmh: plan.get(larga.limite).kmh, marcha: plan.get(larga.limite).marcha, min: Math.min(...vs), max: Math.max(...vs), limite: larga.limite };
       })
     };
   }
